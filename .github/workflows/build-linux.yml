@@ -1,0 +1,130 @@
+name: Build Linux (ramopt)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build-amd64:
+    name: Build amd64 (.deb + AppImage)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compile ramopt (amd64)
+        run: |
+          mkdir -p build/amd64 dist
+          gcc -O2 -Wall -Wextra -o build/amd64/ramopt linux/ramopt.c
+          file build/amd64/ramopt
+
+      - name: Build amd64 Debian package
+        run: |
+          chmod +x packaging/build-debs.sh
+          AMD64_BIN="${GITHUB_WORKSPACE}/build/amd64/ramopt" OUT_DIR="${GITHUB_WORKSPACE}/dist" ./packaging/build-debs.sh amd64
+          dpkg-deb --info dist/ram-optimizer_1.0.0_amd64.deb
+          dpkg-deb --contents dist/ram-optimizer_1.0.0_amd64.deb
+
+      - name: Package portable x86_64 AppImage
+        run: |
+          APPDIR="${GITHUB_WORKSPACE}/build/AppDir"
+          rm -rf "${APPDIR}"
+          mkdir -p "${APPDIR}/usr/bin"
+
+          install -m 0755 build/amd64/ramopt "${APPDIR}/usr/bin/ramopt"
+
+          cat > "${APPDIR}/AppRun" <<'EOF'
+          #!/bin/sh
+          HERE="$(dirname "$(readlink -f "$0")")"
+          exec "${HERE}/usr/bin/ramopt" "$@"
+          EOF
+          chmod 0755 "${APPDIR}/AppRun"
+
+          cat > "${APPDIR}/ramopt.desktop" <<'EOF'
+          [Desktop Entry]
+          Type=Application
+          Version=1.0
+          Name=RAM Optimizer (ramopt)
+          Comment=Lightweight cross-distro Linux RAM, swap/zram, and sysctl optimizer
+          Exec=ramopt
+          Icon=ramopt
+          Terminal=true
+          Categories=System;Utility;Monitor;
+          EOF
+
+          cat > "${APPDIR}/ramopt.svg" <<'EOF'
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+            <rect width="128" height="128" rx="20" fill="#1e293b"/>
+            <rect x="20" y="34" width="88" height="52" rx="6" fill="#0f172a" stroke="#38bdf8" stroke-width="4"/>
+            <rect x="30" y="46" width="16" height="28" rx="2" fill="#22c55e"/>
+            <rect x="52" y="46" width="16" height="28" rx="2" fill="#22c55e"/>
+            <rect x="74" y="46" width="16" height="28" rx="2" fill="#eab308"/>
+            <rect x="28" y="92" width="10" height="10" rx="2" fill="#94a3b8"/>
+            <rect x="46" y="92" width="10" height="10" rx="2" fill="#94a3b8"/>
+            <rect x="64" y="92" width="10" height="10" rx="2" fill="#94a3b8"/>
+            <rect x="82" y="92" width="10" height="10" rx="2" fill="#94a3b8"/>
+          </svg>
+          EOF
+          ln -sf ramopt.svg "${APPDIR}/.DirIcon"
+
+          curl -fsSL -o build/appimagetool-x86_64.AppImage \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x build/appimagetool-x86_64.AppImage
+
+          ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 \
+            build/appimagetool-x86_64.AppImage "${APPDIR}" dist/ram-optimizer-x86_64.AppImage
+          ls -lh dist/ram-optimizer-x86_64.AppImage
+
+      - name: Upload amd64 .deb
+        uses: actions/upload-artifact@v7
+        with:
+          name: ram-optimizer_1.0.0_amd64.deb
+          path: dist/ram-optimizer_1.0.0_amd64.deb
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload x86_64 AppImage
+        uses: actions/upload-artifact@v7
+        with:
+          name: ram-optimizer-x86_64.AppImage
+          path: dist/ram-optimizer-x86_64.AppImage
+          archive: false
+          if-no-files-found: error
+
+  build-i386:
+    name: Build i386 (.deb)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compile and package i386 inside Debian Bookworm container
+        run: |
+          mkdir -p build/i386 dist
+          chmod +x packaging/build-debs.sh
+          docker run --rm \
+            -e HOST_UID="$(id -u)" \
+            -e HOST_GID="$(id -g)" \
+            -v "${GITHUB_WORKSPACE}:/work" \
+            -w /work \
+            i386/debian:bookworm \
+            bash -euxc '
+              apt-get update
+              apt-get install -y --no-install-recommends gcc libc6-dev dpkg file
+              gcc -O2 -Wall -Wextra -o /work/build/i386/ramopt /work/linux/ramopt.c
+              file /work/build/i386/ramopt
+              I386_BIN=/work/build/i386/ramopt OUT_DIR=/work/dist /work/packaging/build-debs.sh i386
+              dpkg-deb --info /work/dist/ram-optimizer_1.0.0_i386.deb
+              dpkg-deb --contents /work/dist/ram-optimizer_1.0.0_i386.deb
+              chown -R "${HOST_UID}:${HOST_GID}" /work/build/i386 /work/dist
+            '
+
+      - name: Upload i386 .deb
+        uses: actions/upload-artifact@v7
+        with:
+          name: ram-optimizer_1.0.0_i386.deb
+          path: dist/ram-optimizer_1.0.0_i386.deb
+          archive: false
+          if-no-files-found: error

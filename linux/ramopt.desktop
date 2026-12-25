@@ -1,0 +1,28 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=RAM Optimizer (ramopt)
+GenericName=RAM & System Optimizer
+Comment=Lightweight cross-distro Linux RAM, swap/zram, and sysctl optimizer
+Exec=sh -c '/usr/local/bin/ramopt --status; echo; printf "Press Enter to close... "; read _'
+Icon=utilities-system-monitor
+Terminal=true
+Categories=System;Utility;Monitor;
+Keywords=ram;memory;swap;zram;sysctl;cache;optimizer;
+Actions=DryRun;Apply;Restore;DropCache;
+
+[Desktop Action DryRun]
+Name=Preview Changes (Dry Run)
+Exec=sh -c '/usr/local/bin/ramopt --dry-run; echo; printf "Press Enter to close... "; read _'
+
+[Desktop Action Apply]
+Name=Apply Optimization Profile (Root)
+Exec=sh -c 'pkexec /usr/local/bin/ramopt --apply; echo; printf "Press Enter to close... "; read _'
+
+[Desktop Action Restore]
+Name=Restore Original Settings (Root)
+Exec=sh -c 'pkexec /usr/local/bin/ramopt --restore; echo; printf "Press Enter to close... "; read _'
+
+[Desktop Action DropCache]
+Name=Drop Page Caches Manually (Root)
+Exec=sh -c 'pkexec /usr/local/bin/ramopt --drop-cache; echo; printf "Press Enter to close... "; read _'

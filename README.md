@@ -78,18 +78,114 @@ i686-w64-mingw32-g++ -O2 -static -mwindows main.cpp resource.o -o WinRamOptimize
 
 ---
 
+## Linux Support (`ramopt`)
+
+A companion lightweight, **zero-dependency C CLI utility** (`linux/ramopt.c`) built strictly with standard libc + POSIX/Linux APIs (no Qt, GTK, or desktop-framework dependencies). It runs identically on minimal and full desktop environments alike.
+
+### Supported Linux Distributions & Desktops
+
+| Distribution / Desktop | Architecture | Notes |
+| --- | --- | --- |
+| **Ubuntu (GNOME)** | `amd64` (64-bit) | Full support (detects `tracker-miner-fs-3.service` as user-session unit) |
+| **Linux Mint (Cinnamon / MATE)** | `amd64` (64-bit) | Full support |
+| **Kubuntu / KDE Plasma** | `amd64` (64-bit) | Full support (detects `kde-baloo.service` as user-session unit) |
+| **Q4OS (Trinity / XFCE)** | `amd64` & `i386` (32-bit) | Full support; `i386` package built on Debian Bookworm for broad compatibility |
+| **Debian 12+ / LMDE** | `amd64` & `i386` (32-bit) | Full support (works with or without systemd for sysctl tuning) |
+
+### CLI Usage
+
+Running `ramopt` with no arguments defaults to `--status`.
+
+| Flag | Root Required | Description |
+| --- | --- | --- |
+| `--status` | No | Reads `/proc/meminfo` and `/proc/swaps`, detects zram/swap, shows RAM usage, architecture (`x86_64` vs `i386`/`i686`), RAM tier, current VM sysctl values, and optional services |
+| `--dry-run` | No | Previews every recommended sysctl tweak and optional background service change without modifying anything |
+| `--apply` | Yes (`sudo` / `pkexec`) | Saves original sysctl values and systemd states to `/var/lib/ramopt/backup.conf` (first-write-wins), writes `/etc/sysctl.d/99-ramopt.conf`, applies live values, and safely disables recommended optional system services |
+| `--restore` | Yes (`sudo` / `pkexec`) | Restores original sysctl values and service states from `/var/lib/ramopt/backup.conf` and removes `/etc/sysctl.d/99-ramopt.conf` |
+| `--drop-cache` | Yes (`sudo` / `pkexec`) | Runs `sync()` and writes `3` to `/proc/sys/vm/drop_caches` on manual request only (never runs in a background loop) |
+
+### Adaptive Linux RAM Tiers
+
+| Tier | Detected RAM | `vm.swappiness` (disk swap / zram) | `vm.vfs_cache_pressure` | `vm.dirty_background_ratio` / `dirty_ratio` | Optional System Services Disabled |
+| --- | --- | --- | --- | --- | --- |
+| **Ultra-Low (≤ 2 GB)** | ≤ 2.25 GiB | `20` / `100` (`page-cluster=0` w/ zram) | `150` | `5` / `10` | `cups-browsed`, `ModemManager`, `bluetooth` (if present) |
+| **Low (≤ 4 GB)** | ≤ 4.50 GiB | `15` / `80` (`page-cluster=0` w/ zram) | `120` | `5` / `15` | `cups-browsed`, `ModemManager` (if present) |
+| **Standard (8 GB+)** | > 4.50 GiB | `10` / `60` (`page-cluster=0` w/ zram) | `100` | `5` / `15` | None (conservative default) |
+
+> **Safe optional service handling:** `ramopt` checks whether `cups-browsed`, `ModemManager`, `bluetooth`, `tracker-miner-fs-3`, and `baloo` (`kde-baloo.service`) actually exist before acting. User-session indexers (`tracker-miner-fs-3`, `kde-baloo`) are detected and reported with optional manual user commands rather than modified blindly as root. Non-systemd setups receive sysctl tweaks only.
+
+### Install Commands
+
+Download the artifacts from the **Build Linux (ramopt)** workflow in the **Actions** tab:
+
+**64-bit (`amd64`) Debian / Ubuntu / Mint / Kubuntu / Q4OS:**
+```bash
+sudo apt install ./ram-optimizer_1.0.0_amd64.deb
+ramopt --status
+ramopt --dry-run
+sudo ramopt --apply
+```
+
+**32-bit (`i386`) Debian / Q4OS / LMDE:**
+```bash
+sudo apt install ./ram-optimizer_1.0.0_i386.deb
+ramopt --status
+ramopt --dry-run
+sudo ramopt --apply
+```
+
+**Portable AppImage (`x86_64`):**
+```bash
+chmod +x ram-optimizer-x86_64.AppImage
+./ram-optimizer-x86_64.AppImage --status
+sudo ./ram-optimizer-x86_64.AppImage --apply
+```
+
+**Desktop launcher:** After installing the `.deb`, **RAM Optimizer (ramopt)** appears in the application menu (using `pkexec` for privileged actions: Apply, Restore, Drop Cache).
+
+**Restore / Uninstall:**
+```bash
+sudo ramopt --restore
+sudo apt remove ram-optimizer
+```
+Removing the `.deb` automatically invokes `/usr/local/bin/ramopt --restore` via `prerm` if `/var/lib/ramopt/backup.conf` still exists (skipped on upgrades).
+
+### Build Locally (Linux)
+
+```bash
+gcc -O2 -Wall -Wextra -o ramopt linux/ramopt.c
+./packaging/build-debs.sh amd64
+# For i386 (requires gcc-multilib / libc6-dev-i386, or run inside i386/debian:bookworm):
+./packaging/build-debs.sh i386
+```
+
+### 32-bit (`i386`/`i686`) Distro Caveats
+
+- **Distro availability:** Ubuntu dropped native 32-bit desktop ISO images after 18.04 (and 32-bit userland support is limited). For older 32-bit PCs, use **Debian 12/13 `i386`**, **Q4OS (Trinity/XFCE) `i386`**, or **LMDE `i386`**.
+- **Older CPUs:** Very old pre-SSE2 / non-PAE CPUs (e.g. Pentium III / Pentium M) may require a distro kernel built specifically for `i686` non-PAE. The `ramopt` binary is plain C compiled on `i386/debian:bookworm` with zero extra library dependencies.
+- **zram strongly recommended on ≤ 2 GB RAM:** Enabling `zram-tools` or `systemd-zram-generator` dramatically improves responsiveness on 32-bit netbooks and HDD systems. `ramopt` automatically detects `/dev/zram*` in `/proc/swaps` and adjusts `vm.swappiness` and `vm.page-cluster` accordingly.
+- **Bluetooth peripherals:** On Ultra-Low (≤ 2 GB) systems, `--dry-run` flags `bluetooth.service` for disabling—skip or restore it (`sudo ramopt --restore`) if you use a Bluetooth keyboard, mouse, or audio device.
+
+---
+
 ## Project Structure
 
 ```text
 .
 ├── .github/
 │   └── workflows/
-│       └── build.yml    # GitHub Actions CI workflow (32-bit MinGW-w64 static build)
-├── .gitignore           # Ignores binaries, .o, .exe, .ini backups/logs, IDE temp files
-├── app.manifest         # requireAdministrator + Common Controls v6 + OS compatibility + DPI
-├── main.cpp             # Complete native Win32 GUI, scanner, RAM trimmer, service/reg engine, tray
-├── resource.rc          # Embeds app.manifest and version metadata into the .exe
-└── README.md            # Documentation
+│       ├── build.yml        # GitHub Actions CI workflow (Windows 32-bit MinGW-w64 static build)
+│       └── build-linux.yml  # GitHub Actions CI workflow (Linux amd64 .deb/AppImage + i386 .deb)
+├── .gitignore               # Ignores binaries, .o, .exe, .ini backups/logs, IDE temp files
+├── app.manifest             # Windows requireAdministrator + Common Controls v6 + DPI
+├── linux/
+│   ├── ramopt.c             # Zero-dependency cross-distro Linux RAM/sysctl CLI optimizer
+│   └── ramopt.desktop       # Standard FreeDesktop menu launcher (uses pkexec for root actions)
+├── main.cpp                 # Complete native Win32 GUI, scanner, RAM trimmer, service/reg engine, tray
+├── packaging/
+│   └── build-debs.sh        # Builds amd64 and i386 Debian (.deb) packages with safe prerm restore
+├── resource.rc              # Embeds app.manifest and version metadata into the .exe
+└── README.md                # Documentation
 ```
 
 ---
