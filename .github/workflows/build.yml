@@ -1,0 +1,48 @@
+name: Build WinRamOptimizer (x86)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-x86:
+    name: Build 32-bit Standalone EXE
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up 32-bit MinGW-w64
+        uses: egor-tensin/setup-mingw@v3
+        with:
+          platform: x86
+
+      - name: Compile resource.rc
+        shell: bash
+        run: |
+          if command -v i686-w64-mingw32-windres >/dev/null 2>&1; then
+            i686-w64-mingw32-windres resource.rc -o resource.o
+          else
+            windres resource.rc -o resource.o
+          fi
+
+      - name: Compile and statically link WinRamOptimizer.exe
+        shell: bash
+        run: i686-w64-mingw32-g++ -O2 -static -mwindows main.cpp resource.o -o WinRamOptimizer.exe -lpsapi -ladvapi32 -lcomctl32 -lshell32
+
+      - name: Verify output binary
+        shell: bash
+        run: ls -lh WinRamOptimizer.exe
+
+      - name: Upload standalone WinRamOptimizer.exe
+        uses: actions/upload-artifact@v7
+        with:
+          name: WinRamOptimizer.exe
+          path: WinRamOptimizer.exe
+          archive: false

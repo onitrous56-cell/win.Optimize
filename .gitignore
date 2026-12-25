@@ -1,0 +1,42 @@
+# Compiled binaries and objects
+*.exe
+*.o
+*.obj
+*.res
+*.dll
+*.lib
+*.exp
+*.pdb
+*.map
+*.ilk
+*.a
+
+# Runtime backup, settings, and log files
+backup.ini
+backup.restored.ini
+settings.ini
+*.ini
+*.log
+
+# Build directories
+build/
+out/
+bin/
+Debug/
+Release/
+x86/
+x64/
+
+# IDE and OS temporary files
+.vs/
+.vscode/
+.idea/
+*.suo
+*.user
+*.vcxproj.user
+*.sln.docstates
+*.swp
+*.tmp
+*~
+Thumbs.db
+desktop.ini
